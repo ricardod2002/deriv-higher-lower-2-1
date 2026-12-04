@@ -190,15 +190,15 @@ class DerivPublicClient:
         decimals = self.pip_sizes.get(symbol, 2)
         min_step = 10 ** (-decimals)
 
-        # Rango inicial proporcional al ATR(14) para converger rápido a ~2:1
-        base_step = max(atr * 1.0, entry_price * 0.0005, min_step * 5)
-        low_off = max(base_step * 0.15, min_step)
-        high_off = base_step * 4.5
+        # Rango inicial realista para Higher/Lower de 3 min (~0.5x-1.2x ATR da ~2:1)
+        base_step = max(atr * 0.60, entry_price * 0.0002, min_step * 5)
+        low_off = max(base_step * 0.05, min_step)
+        high_off = max(base_step * 2.0, min_step * 20)
 
         best: Optional[BarrierQuote] = None
         best_diff = float("inf")
 
-        for _ in range(9):
+        for _ in range(12):
             mid = round((low_off + high_off) / 2.0, decimals)
             if mid <= 0:
                 mid = min_step
@@ -210,9 +210,15 @@ class DerivPublicClient:
                 if any(k in msg_low for k in ("too close", "greater", "minimum", "at least")):
                     low_off = mid * 1.3
                     if low_off >= high_off:
-                        high_off = low_off * 2.5
-                elif any(k in msg_low for k in ("too far", "less", "maximum", "exceed")):
-                    high_off = mid * 0.7
+                        high_off = low_off * 2.0
+                elif any(
+                    k in msg_low
+                    for k in ("too far", "less", "maximum", "exceed", "invalid barrier", "barrier")
+                ):
+                    # En Deriv Higher/Lower, "Invalid barrier." suele indicar barrera demasiado lejana
+                    high_off = mid * 0.5
+                    if high_off <= low_off:
+                        low_off = max(high_off * 0.2, min_step)
                 else:
                     break
                 continue
