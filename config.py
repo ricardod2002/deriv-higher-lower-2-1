@@ -10,8 +10,8 @@ SYMBOLS = [
 ]
 
 # --- Parámetros del contrato Higher / Lower (barrera desplazada 2:1) ---
-CONTRACT_HIGHER = "CALL"          # Higher con barrera positiva (+offset)
-CONTRACT_LOWER = "PUT"            # Lower con barrera negativa (-offset)
+CONTRACT_HIGHER = "HIGHER"        # API v1 de Deriv: Higher con barrera positiva (+offset)
+CONTRACT_LOWER = "LOWER"          # API v1 de Deriv: Lower con barrera negativa (-offset)
 DURATION_MINUTES = 3              # Expiración de 3 minutos
 DURATION_SECONDS = DURATION_MINUTES * 60
 TARGET_NET_PAYOUT = 2.00          # Pago neto objetivo 2:1 (payout total = 3.0x stake)
@@ -61,8 +61,8 @@ CARACAS_UTC_OFFSET = -4
 # Nota: GitHub Actions corta jobs a las 6h máx., por eso el tope seguro por ejecución es 5.5h.
 SESSIONS = {
     "MAÑANA": {"label": "MAÑANA (07:00-12:00)", "start": "07:00", "end": "12:00", "max_hours": 4.9},
-    "TARDE":  {"label": "TARDE (12:00-20:00)",  "start": "12:00", "end": "20:00", "max_hours": 5.5},
-    "NOCHE":  {"label": "NOCHE (20:00-01:30)",  "start": "20:00", "end": "01:30", "max_hours": 5.5},
+    "TARDE":  {"label": "TARDE (14:00-19:30)",  "start": "14:00", "end": "19:30", "max_hours": 5.5},
+    "NOCHE":  {"label": "NOCHE (22:00-03:30)",  "start": "22:00", "end": "03:30", "max_hours": 5.5},
 }
 SESSION_NAME = os.getenv("SESSION_NAME", "").strip().upper()
 MAX_SESSION_HOURS = float(os.getenv("MAX_SESSION_HOURS", "0"))  # 0 = usa max_hours de la sesión
