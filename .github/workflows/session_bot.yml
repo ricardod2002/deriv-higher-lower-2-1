@@ -1,0 +1,51 @@
+name: Deriv Higher/Lower 2:1 - Paper Trading por Sesiones
+
+on:
+  workflow_dispatch:
+    inputs:
+      session_name:
+        description: "Sesión: MAÑANA, TARDE o NOCHE (vacío = autodetección por hora CCS)"
+        required: false
+        default: ""
+      riesgo_sesion:
+        description: "Riesgo por sesión en USD (ej. 10)"
+        required: false
+        default: "10"
+      meta_sesion:
+        description: "Meta por sesión en USD (1:1 por defecto)"
+        required: false
+        default: "10"
+      max_session_hours:
+        description: "Duración máxima en horas (0 = automático por sesión, ej. 0.15 para prueba)"
+        required: false
+        default: "0"
+
+concurrency:
+  group: deriv-hl-session
+  cancel-in-progress: false
+
+jobs:
+  run-bot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt
+
+      - name: Ejecutar bot Higher/Lower 2:1 (Paper Trading)
+        env:
+          APPS_SCRIPT_URL: ${{ secrets.APPS_SCRIPT_URL }}
+          APPS_SCRIPT_SECRET: ${{ secrets.APPS_SCRIPT_SECRET }}
+          SESSION_NAME: ${{ github.event.inputs.session_name || '' }}
+          RIESGO_SESION: ${{ github.event.inputs.riesgo_sesion || vars.RIESGO_SESION || '10' }}
+          META_SESION: ${{ github.event.inputs.meta_sesion || vars.META_SESION || '10' }}
+          MAX_SESSION_HOURS: ${{ github.event.inputs.max_session_hours || '0' }}
+        run: python main.py
