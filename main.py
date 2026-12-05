@@ -137,6 +137,8 @@ class HigherLowerPaperBot:
         self._opening_trade: bool = False
         self.trade_lock = asyncio.Lock()
         self.session_start = time.time()
+        self.last_tick_ts = time.time()
+        self.ticks_count = 0
         self.stop_event = asyncio.Event()
 
     async def start(self) -> None:
@@ -162,32 +164,66 @@ class HigherLowerPaperBot:
         watcher.cancel()
 
         await self._finalize_session()
-        await self.client.close()
+        try:
+            await asyncio.wait_for(self.client.close(), timeout=10.0)
+        except Exception:
+            pass
 
     async def _session_watcher(self) -> None:
         max_secs = self.max_hours * 3600
+        last_heartbeat = time.time()
         try:
             while not self.stop_event.is_set():
                 await asyncio.sleep(0.5)
-                now = time.time()
+                try:
+                    now = time.time()
 
-                # Higher/Lower SIEMPRE se liquida al expirar los 3 minutos exactos
-                if self.active_trade and now >= self.active_trade.end_ts:
-                    async with self.trade_lock:
-                        if self.active_trade and time.time() >= self.active_trade.end_ts:
-                            await self._close_active_trade()
+                    # Heartbeat cada 15 min para confirmar que sigue vivo recibiendo ticks
+                    if (now - last_heartbeat) >= 900:
+                        last_heartbeat = now
+                        elapsed_min = (now - self.session_start) / 60.0
+                        logger.info(
+                            "HEARTBEAT [%s] | %.0f/%.0f min | Ticks: %d | Ops: %d | P&L: %+.2f | Intento: %d/4",
+                            self.session_name,
+                            elapsed_min,
+                            self.max_hours * 60.0,
+                            self.ticks_count,
+                            self.risk.total_trades,
+                            self.risk.pnl_session,
+                            self.risk.attempt,
+                        )
 
-                if not self.active_trade and (now - self.session_start) >= max_secs:
-                    if not self.risk.closed:
-                        self.risk.closed = True
-                        self.risk.close_reason = "LIMITE_HORARIO_SESION"
-                    self.stop_event.set()
+                    # Watchdog: si pasan >90s sin ticks, forzar cierre del WS para reconectar
+                    if (now - self.last_tick_ts) > 90 and self.client.ws is not None:
+                        logger.warning("Sin ticks por >90s. Forzando reconexión WebSocket...")
+                        self.last_tick_ts = now
+                        try:
+                            await self.client.ws.close()
+                        except Exception:
+                            pass
+
+                    # Higher/Lower SIEMPRE se liquida al expirar los 3 minutos exactos
+                    if self.active_trade and now >= self.active_trade.end_ts:
+                        async with self.trade_lock:
+                            if self.active_trade and time.time() >= self.active_trade.end_ts:
+                                await self._close_active_trade()
+
+                    if not self.active_trade and (now - self.session_start) >= max_secs:
+                        if not self.risk.closed:
+                            self.risk.closed = True
+                            self.risk.close_reason = "LIMITE_HORARIO_SESION"
+                        self.stop_event.set()
+                except Exception as exc:
+                    logger.exception("Error en _session_watcher (continúa vigilando): %r", exc)
         except asyncio.CancelledError:
             pass
 
     async def on_tick(self, symbol: str, price: float, epoch: int) -> None:
         if self.stop_event.is_set():
             return
+
+        self.last_tick_ts = time.time()
+        self.ticks_count += 1
 
         # 1. Registrar ticks si es el símbolo en operación (Higher/Lower no cierra antes de expirar)
         if self.active_trade is not None and symbol == self.active_trade.signal.symbol:

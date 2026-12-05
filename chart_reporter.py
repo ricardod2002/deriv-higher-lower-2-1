@@ -110,6 +110,16 @@ def generate_trade_chart_base64(
     return base64.b64encode(buf.read()).decode("utf-8")
 
 
+def _post_apps_script(body: dict) -> dict:
+    resp = requests.post(config.APPS_SCRIPT_URL, json=body, timeout=30)
+    resp.raise_for_status()
+    try:
+        return resp.json()
+    except ValueError as exc:
+        preview = (resp.text or "")[:200].replace("\n", " ")
+        raise RuntimeError(f"Apps Script devolvió respuesta no-JSON (HTTP {resp.status_code}): {preview}") from exc
+
+
 def send_trade_to_sheets(payload: dict) -> dict:
     if not config.APPS_SCRIPT_URL:
         logger.warning("APPS_SCRIPT_URL no configurada; se omite envío de trade a Sheets.")
@@ -117,9 +127,7 @@ def send_trade_to_sheets(payload: dict) -> dict:
     body = dict(payload)
     body["action"] = "log_trade"
     body["secret"] = config.APPS_SCRIPT_SECRET
-    resp = requests.post(config.APPS_SCRIPT_URL, json=body, timeout=30)
-    resp.raise_for_status()
-    return resp.json()
+    return _post_apps_script(body)
 
 
 def send_session_summary_to_sheets(payload: dict) -> dict:
@@ -129,6 +137,4 @@ def send_session_summary_to_sheets(payload: dict) -> dict:
     body = dict(payload)
     body["action"] = "log_summary"
     body["secret"] = config.APPS_SCRIPT_SECRET
-    resp = requests.post(config.APPS_SCRIPT_URL, json=body, timeout=30)
-    resp.raise_for_status()
-    return resp.json()
+    return _post_apps_script(body)
