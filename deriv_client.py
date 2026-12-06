@@ -86,6 +86,10 @@ class DerivPublicClient:
                                 t["symbol"], float(t["quote"]), int(t["epoch"])
                             )
                         )
+                # Si Deriv cierra la conexión limpiamente (código 1000/1001),
+                # async for termina sin lanzar excepción -> forzar reconexión.
+                if not self._closing:
+                    raise ConnectionError("WebSocket cerrado limpiamente por Deriv")
             except asyncio.CancelledError:
                 return
             except Exception as exc:
@@ -101,7 +105,10 @@ class DerivPublicClient:
                 logger.warning("WebSocket desconectado (%r). Reconectando en 3s...", exc)
                 await asyncio.sleep(3)
                 try:
-                    self.ws = await websockets.connect(self.url, ping_interval=25, ping_timeout=20)
+                    self.ws = await asyncio.wait_for(
+                        websockets.connect(self.url, ping_interval=25, ping_timeout=20),
+                        timeout=15.0,
+                    )
                     self._connected.set()
                     logger.info(
                         "Reconectado a Deriv WebSocket. Resuscribiendo %d mercados...",
